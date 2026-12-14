@@ -390,13 +390,21 @@ function psShellDump(ev: CanonicalHookEvent, cmd: string, row: AdapterRow, root:
 
 const allDigits = (s: string): boolean => s !== "" && [...s].every((ch) => ch >= "0" && ch <= "9");
 
-/** head/tail count bound in any form: -n N, -nN, -cN, --lines=N, --bytes=N, -N. Returns words to skip, or -1. */
-function countFlag(a: string): number {
-  if (has(DUMP_COUNT_FLAGS, a)) return 1;
+const BYTES_SHORT = "-c";
+const BYTES_LONG = "--bytes";
+
+const withinByteCap = (n: string | undefined): boolean => n !== undefined && allDigits(n) && Number(n) <= OUTPUT_CAP;
+
+/** head/tail count bound in any form: -n N, -nN, -cN, --lines=N, --bytes=N, -N. Byte flags need N <= OUTPUT_CAP (#1517). */
+function countFlag(a: string, next: string | undefined): { skip: number; bounded: boolean } | null {
+  if (a === BYTES_SHORT || a === BYTES_LONG) return { skip: 1, bounded: withinByteCap(next) };
+  if (a.startsWith(BYTES_LONG + OPT_VALUE)) return { skip: 0, bounded: withinByteCap(a.slice(BYTES_LONG.length + OPT_VALUE.length)) };
+  if (a.startsWith(BYTES_SHORT) && !a.startsWith(LONG_OPT)) return { skip: 0, bounded: withinByteCap(a.slice(BYTES_SHORT.length)) };
+  if (has(DUMP_COUNT_FLAGS, a)) return { skip: 1, bounded: true };
   for (const f of DUMP_COUNT_FLAGS) {
-    if (f.startsWith(LONG_OPT) ? a.startsWith(f + OPT_VALUE) : a.startsWith(f)) return 0;
+    if (f.startsWith(LONG_OPT) ? a.startsWith(f + OPT_VALUE) : a.startsWith(f)) return { skip: 0, bounded: true };
   }
-  return a.startsWith(OPT) && allDigits(a.slice(OPT.length)) ? 0 : -1;
+  return a.startsWith(OPT) && allDigits(a.slice(OPT.length)) ? { skip: 0, bounded: true } : null;
 }
 
 /** `sed -n` script: `N,Mp` / `Np` is a range (bounded), `p` prints all, anything else is a search, not a dump. */
@@ -418,8 +426,8 @@ function dumpTarget(name: string, args: readonly string[]): { file: string; boun
   for (let k = 0; k < args.length; k++) {
     const a = args[k];
     if (has(DUMP_COUNT_COMMANDS, name)) {
-      const skip = countFlag(a);
-      if (skip >= 0) { bounded = true; k += skip; continue; }
+      const count = countFlag(a, args[k + 1]);
+      if (count !== null) { bounded = count.bounded; k += count.skip; continue; }
     }
     if (name === SED_COMMAND && has(SED_QUIET_FLAGS, a)) { quietSed = true; continue; }
     if (name === SED_COMMAND && has(SED_SCRIPT_FLAGS, a)) { script = args[k + 1]; k++; continue; }

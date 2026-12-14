@@ -956,11 +956,34 @@ describe("ADR-0008 decide rule table and golden rows", () => {
     }
   });
   test("Read-deny case 4: bounded shell dump is never denied", () => {
-    for (const cmd of ["tail -c 200 big.log", "head -n 20 big.log", "tail -n 20 big.log", "head -20 big.log", "sed -n '1,20p' big.log", "cat small.txt"]) {
+    for (const cmd of [
+      "tail -c 200 big.log",
+      `head -c ${OUTPUT_CAP} big.log`,
+      `tail --bytes=${OUTPUT_CAP} big.log`,
+      "head -n 20 big.log",
+      "tail -n 20 big.log",
+      "head -20 big.log",
+      "sed -n '1,20p' big.log",
+      "cat small.txt",
+    ]) {
       assert.notEqual(bash(cmd, CODEX).kind, "deny", cmd);
     }
     assert.notEqual(bash("cat big.log", CC).kind, "deny"); // host with a Read tool: no shell-dump rule
     assert.notEqual(decide(ev("Read", { file_path: small }), CC, []).kind, "deny");
+  });
+  test("Read-deny case 4b (#1517): head/tail -c/--bytes over OUTPUT_CAP or signed is denied", () => {
+    for (const cmd of [
+      `head -c ${OUTPUT_CAP + 1} big.log`,
+      `tail -c ${OUTPUT_CAP + 1} big.log`,
+      `head -c${OUTPUT_CAP + 1} big.log`,
+      `tail --bytes=${OUTPUT_CAP + 1} big.log`,
+      "tail -c +1 big.log",
+      "head -c -1 big.log",
+      `head -c 10 -c ${OUTPUT_CAP + 1} big.log`,
+    ]) {
+      const d = bash(cmd, CODEX);
+      assert.deepEqual(d, { kind: "deny", reason: READ_DENY_MESSAGE(big, 300 * 1024, CODEX.toolNamePrefix) }, cmd);
+    }
   });
   test("Read path keys: Gemini/Qwen absolute_path", () => {
     assert.equal(decide(ev("Read", { absolute_path: big }), getAdapter("qwen"), []).kind, "deny");

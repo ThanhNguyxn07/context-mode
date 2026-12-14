@@ -90,15 +90,16 @@ function allDigits(s: string): boolean {
 }
 
 function headBounded(args: readonly string[]): boolean {
+  let bounded = false;
   for (let k = 0; k < args.length; k++) {
     const a = args[k];
     let n: string | undefined;
-    if (a === HEAD_BYTES || a === HEAD_BYTES_LONG) n = args[k + 1];
+    if (a === HEAD_BYTES || a === HEAD_BYTES_LONG) n = args[++k];
     else if (a.startsWith(HEAD_BYTES_LONG + OPT_VALUE)) n = a.slice(HEAD_BYTES_LONG.length + OPT_VALUE.length);
     else if (a.startsWith(HEAD_BYTES) && !a.startsWith(LONG_OPT)) n = a.slice(HEAD_BYTES.length);
-    if (n !== undefined) return allDigits(n) && Number(n) <= OUTPUT_CAP;
+    if (n !== undefined) bounded = allDigits(n) && Number(n) <= OUTPUT_CAP;
   }
-  return false;
+  return bounded;
 }
 
 function grepCounts(args: readonly string[]): boolean {
